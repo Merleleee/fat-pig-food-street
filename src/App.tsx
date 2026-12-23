@@ -1,16 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BookOpen,
-  ChefHat,
-  Flame,
-  Gift,
-  Plus,
-  Refrigerator,
-  Sparkles,
-  Store,
-  Trash2,
-  Unlock,
-} from 'lucide-react';
+import { RefreshCw, Sparkles, Store, Trash2, Unlock, BookOpen, ChefHat, Flame, Gift, Plus, Refrigerator } from 'lucide-react';
 import { MergeBoard } from './components/MergeBoard';
 import { CodexModal, PlaySwitchesModal } from './components/Modals';
 import { OrderBar } from './components/OrderBar';
@@ -41,6 +30,7 @@ import {
 } from './game/engine';
 import { sound } from './game/sound';
 import { FloatingFeedback, GameState, PlaySettings } from './game/types';
+import { APP_VERSION } from './game/version';
 
 export default function App() {
   const [state, setState] = useState<GameState>(() => loadSavedState());
@@ -55,6 +45,8 @@ export default function App() {
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
   const [floaters, setFloaters] = useState<FloatingFeedback[]>([]);
   const [isDraggingBoard, setIsDraggingBoard] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<{ version?: string; note?: string } | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
 
   const fridgeRef = useRef<HTMLDivElement | null>(null);
   const prevReadyCookKeys = useRef<Set<string>>(new Set());
@@ -64,11 +56,6 @@ export default function App() {
     sound.setEnabled(state.settings.soundEnabled);
   }, [state.settings.soundEnabled]);
 
-  // Auto-save whenever game state changes
-  useEffect(() => {
-    saveGameState(state);
-  }, [state]);
-
   // Toast helper
   const pushToast = useCallback((text: string) => {
     const id = Date.now() + Math.random();
@@ -77,6 +64,94 @@ export default function App() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 2400);
   }, []);
+
+  // Check for online PWA updates gently on startup & when returning to the Home Screen app
+  const checkForUpdate = useCallback(async (manual = false) => {
+    if (!import.meta.env.PROD) {
+      if (manual) pushToast(`当前为本地开发预览版 (v${APP_VERSION})`);
+      return;
+    }
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) {
+        await reg.update().catch(() => {});
+        if (reg.waiting) {
+          setUpdateDismissed(false);
+          setUpdateInfo((prev) => prev ?? { note: '已准备好全新版本，点此立即生效' });
+          return;
+        }
+      }
+      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as { version?: string; note?: string };
+        if (data.version && data.version !== APP_VERSION) {
+          setUpdateDismissed(false);
+          setUpdateInfo(data);
+          return;
+        }
+      }
+      if (manual) pushToast(`当前已是最新版本 v${APP_VERSION} 啦~`);
+    } catch {
+      if (manual) pushToast('当前处于离线状态，联网后会自动检测更新哦~');
+    }
+  }, [pushToast]);
+
+  const applyAppUpdate = useCallback(async () => {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg?.waiting) {
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener(
+          'controllerchange',
+          () => {
+            if (!reloaded) {
+              reloaded = true;
+              window.location.reload();
+            }
+          },
+          { once: true }
+        );
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        setTimeout(() => {
+          if (!reloaded) window.location.reload();
+        }, 1200);
+        return;
+      }
+      // Fallback: clear caches & reload cleanly (localStorage save is untouched!)
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {
+      // ignore
+    }
+    window.location.reload();
+  }, []);
+
+  useEffect(() => {
+    const onSwUpdate = () => {
+      setUpdateDismissed(false);
+      setUpdateInfo((prev) => prev ?? { note: '发现新内容，点击立刻刷新体验' });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdate(false);
+      }
+    };
+    window.addEventListener('pwa-update-available', onSwUpdate);
+    document.addEventListener('visibilitychange', onVisible);
+    const t = window.setTimeout(() => checkForUpdate(false), 3000);
+    return () => {
+      window.removeEventListener('pwa-update-available', onSwUpdate);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearTimeout(t);
+    };
+  }, [checkForUpdate]);
+
+  // Auto-save whenever game state changes
+  useEffect(() => {
+    saveGameState(state);
+  }, [state]);
 
   // Floating feedback helper (clamped horizontally inside mobile viewport)
   const spawnFloater = useCallback((x: number, y: number, text: string, color = '#5A3B28') => {
@@ -1065,6 +1140,33 @@ export default function App() {
           onTriggerFever={handleTriggerFever}
         />
 
+        {/* Gentle PWA New-Version Update Banner */}
+        {updateInfo && !updateDismissed && (
+          <div className="px-2.5 py-1.5 bg-gradient-to-r from-[#50C88B] to-[#34B072] border-b-2 border-[#5A3B28] text-white flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin" style={{ animationDuration: '3s' }} />
+              <span className="text-[11px] font-black truncate">
+                发现新版本{updateInfo.version ? ` v${updateInfo.version}` : ''}！{updateInfo.note ?? '点右侧一键更新'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                onClick={applyAppUpdate}
+                className="px-2.5 py-0.5 rounded-full bg-[#FFF9EE] text-[#227A4D] border-[1.5px] border-[#5A3B28] text-[10px] font-black shadow-[0_1.5px_0_#5A3B28] active:translate-y-0.5"
+              >
+                立即更新
+              </button>
+              <button
+                onClick={() => setUpdateDismissed(true)}
+                className="px-1.5 py-0.5 text-[10px] font-black text-white/85"
+                aria-label="稍后再说"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Main Content: Kitchen Board OR Food Street View */}
         {activeTab === 'kitchen' ? (
           <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
@@ -1364,6 +1466,8 @@ export default function App() {
         {showSwitches && (
           <PlaySwitchesModal
             state={state}
+            appVersion={APP_VERSION}
+            onCheckUpdate={() => checkForUpdate(true)}
             onClose={() => setShowSwitches(false)}
             onUpdateSettings={handleUpdateSettings}
             onFreeRefillEnergy={handleFreeRefillEnergy}

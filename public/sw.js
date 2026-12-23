@@ -1,5 +1,5 @@
 // Offline-capable Service Worker for 肥猪美食街
-const CACHE_NAME = 'fat-pig-food-street-v3';
+const CACHE_NAME = 'fat-pig-food-street-v4';
 
 const CORE_ASSETS = [
   './',
@@ -19,7 +19,12 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS).catch(() => {}))
   );
-  self.skipWaiting();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -37,6 +42,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // Always fetch version.json fresh from network so update checks are instant on iOS PWA
+  if (url.pathname.endsWith('version.json')) {
+    return;
+  }
 
   // HTML / navigation: Network-first so updates arrive automatically, fallback to cache offline
   if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/')) {

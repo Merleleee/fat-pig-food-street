@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Copy, Download, Gift, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
+import { BookOpen, Copy, Download, Gift, RefreshCw, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
 import {
   CODEX_CHAINS,
   COOK_RECIPES,
@@ -12,6 +12,8 @@ import { GameState, PlaySettings } from '../game/types';
 
 interface PlaySwitchesModalProps {
   state: GameState;
+  appVersion: string;
+  onCheckUpdate: () => void;
   onClose: () => void;
   onUpdateSettings: (patch: Partial<PlaySettings>) => void;
   onFreeRefillEnergy: () => void;
@@ -21,6 +23,8 @@ interface PlaySwitchesModalProps {
 
 export const PlaySwitchesModal: React.FC<PlaySwitchesModalProps> = ({
   state,
+  appVersion,
+  onCheckUpdate,
   onClose,
   onUpdateSettings,
   onFreeRefillEnergy,
@@ -250,8 +254,20 @@ export const PlaySwitchesModal: React.FC<PlaySwitchesModalProps> = ({
           </div>
         </div>
 
-        {/* Save Backup / Reset */}
-        <div className="mt-3 pt-2.5 border-t-2 border-[#EAD4B2]">
+        {/* Save Backup / Update Check / Reset */}
+        <div className="mt-3 pt-2.5 border-t-2 border-[#EAD4B2] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-[#9A724B]">
+              当前版本 v{appVersion}（存档自动保留）
+            </span>
+            <button
+              onClick={onCheckUpdate}
+              className="px-2.5 py-1 rounded-full bg-[#FFF2DB] border-[1.5px] border-[#5A3B28] text-[10px] font-black text-[#5A3B28] flex items-center gap-1 active:translate-y-0.5"
+            >
+              <RefreshCw className="w-3 h-3" /> 检查新版本
+            </button>
+          </div>
+
           <button
             onClick={() => setShowBackup(!showBackup)}
             className="text-[11px] font-black text-[#8B5E3C] underline flex items-center gap-1"
