@@ -1046,7 +1046,13 @@ export default function App() {
   return (
     <div className="w-full h-full flex items-center justify-center bg-gradient-to-b from-[#EAD2B0] to-[#D9B88C]">
       {/* Mobile Portrait Shell (9:16 max-w-430px centered on desktop, full screen on phone) */}
-      <div className="relative w-full max-w-[430px] h-full sm:h-[96vh] sm:max-h-[860px] sm:rounded-[32px] sm:border-[3px] sm:border-[#5A3B28] sm:shadow-[0_18px_45px_rgba(90,59,40,0.32)] flex flex-col overflow-hidden bg-[#FFF6E5]">
+      <div
+        style={{
+          paddingTop: 'env(safe-area-inset-top)',
+          paddingBottom: 'env(safe-area-inset-bottom)',
+        }}
+        className="relative w-full max-w-[430px] h-full sm:h-[96vh] sm:max-h-[860px] sm:rounded-[32px] sm:border-[3px] sm:border-[#5A3B28] sm:shadow-[0_18px_45px_rgba(90,59,40,0.32)] flex flex-col overflow-hidden bg-[#FFF6E5]"
+      >
         {/* Top HUD */}
         <TopHud
           state={state}

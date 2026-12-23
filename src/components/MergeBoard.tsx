@@ -212,10 +212,17 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
   }, [settings.showMergeHints, hintPair, drag?.active]);
 
   return (
-    <div className="relative flex-1 min-h-0 w-full flex items-center justify-center px-2 py-1.5 overflow-hidden">
-      {/* Wooden Kitchen Board Frame */}
+    <div
+      className="relative flex-1 min-h-0 w-full flex items-center justify-center px-2 py-1 overflow-hidden"
+      style={{ containerType: 'size' }}
+    >
+      {/* Wooden Kitchen Board Frame — dynamically fits BOTH width & height cleanly on every iPhone */}
       <div
-        className={`relative w-full max-w-[408px] aspect-[7/9] max-h-full rounded-2xl p-1.5 bg-gradient-to-b from-[#C7935F] to-[#A46F3F] border-[3px] border-[#5A3B28] shadow-[0_4px_0_#5A3B28,inset_0_2px_0_rgba(255,255,255,0.3)] ${
+        style={{
+          width: 'min(calc(100cqw - 12px), calc((100cqh - 8px) * 7 / 9))',
+          height: 'min(calc(100cqh - 8px), calc((100cqw - 12px) * 9 / 7))',
+        }}
+        className={`relative rounded-2xl p-1.5 bg-gradient-to-b from-[#C7935F] to-[#A46F3F] border-[3px] border-[#5A3B28] shadow-[0_4px_0_#5A3B28,inset_0_2px_0_rgba(255,255,255,0.3)] ${
           isFever ? 'anim-fever-board' : ''
         }`}
       >
