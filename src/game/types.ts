@@ -2,12 +2,15 @@ export type ItemCategory =
   | 'veg'
   | 'meat'
   | 'cafe'
+  | 'boba'
   | 'cooked'
   | 'generator'
   | 'appliance'
-  | 'special';
+  | 'special'
+  | 'event';
 
-export type ApplianceType = 'grill' | 'pot';
+export type ApplianceType = 'grill' | 'pot' | 'oven';
+export type StreetId = 'old_street' | 'sakura_street';
 
 export type StaminaMode = 'infinite' | 'classic';
 export type CookCooldownMode = 'instant' | 'short' | 'classic';
@@ -115,8 +118,39 @@ export interface CustomerOrder {
   isDailyKey?: boolean;
 }
 
+export interface EventOrder {
+  id: string;
+  customerId: string;
+  quote: string;
+  requirements: OrderRequirement[];
+  rewardPoints: number;
+  rewardCoins: number;
+}
+
+export interface EventMilestoneDef {
+  points: number;
+  title: string;
+  desc: string;
+  icon: string;
+  rewardCoins?: number;
+  rewardGems?: number;
+  rewardItemId?: string;
+  rewardCardPacks?: number;
+  unlockDecorationId?: string;
+}
+
+export interface EventState {
+  board: BoardCell[];
+  points: number;
+  orders: EventOrder[];
+  claimedMilestones: number[];
+  totalEventOrders: number;
+  totalEventMerges: number;
+}
+
 export interface StreetStallDef {
   id: string;
+  streetId: StreetId;
   name: string;
   image: string;
   desc: string;
@@ -167,6 +201,9 @@ export interface GameState {
   discovered: string[];
   claimedCodex: string[];
   stallLevels: Record<string, number>;
+  activeStreetId: StreetId;
+  unlockedDecorations: string[];
+  snowEffectOnStreet: boolean;
   customerServes: Record<string, number>;
   postcards: Record<string, number>;
   unopenedCardPacks: number;
@@ -174,4 +211,6 @@ export interface GameState {
   totalMerges: number;
   settings: PlaySettings;
   hasSeenWelcome: boolean;
+  bobaStarterGranted?: boolean;
+  xmasEvent: EventState;
 }

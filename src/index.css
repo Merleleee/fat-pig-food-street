@@ -182,6 +182,23 @@
   }
 }
 
+@keyframes snowFall {
+  0% {
+    transform: translateY(-10px) translateX(0px) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(680px) translateX(28px) rotate(240deg);
+    opacity: 0;
+  }
+}
+
 @keyframes sparkleBurst {
   0% {
     transform: translate(-50%, -50%) scale(0.3);

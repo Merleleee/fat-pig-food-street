@@ -468,7 +468,7 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                       def.category === 'special') &&
                       !cooking &&
                       !cell.bubble && (
-                        <span className="absolute -bottom-0.5 left-0 bg-[#FFF9EE]/95 border border-[#5A3B28] text-[#5A3B28] text-[8px] font-black px-1 rounded-full leading-tight">
+                        <span className="absolute bottom-0 left-0 bg-[#FFF9EE]/95 border border-[#5A3B28] text-[#5A3B28] text-[7.5px] font-black px-1 rounded-full leading-tight">
                           Lv.{def.level}
                         </span>
                       )}

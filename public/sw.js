@@ -1,5 +1,5 @@
 // Offline-capable Service Worker for 肥猪美食街
-const CACHE_NAME = 'fat-pig-food-street-v4';
+const CACHE_NAME = 'fat-pig-food-street-v5';
 
 const CORE_ASSETS = [
   './',

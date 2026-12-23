@@ -33,9 +33,9 @@ export const TopHud: React.FC<TopHudProps> = ({
       {/* Row 1: Day, Currency, Energy, Switches */}
       <div className="flex items-center justify-between gap-1.5">
         {/* Day badge */}
-        <div className="flex items-center gap-1.5 bg-[#FFF9EE] border-2 border-[#5A3B28] rounded-full px-2.5 py-0.5 shadow-[0_2px_0_#5A3B28]">
-          <span className="text-[11px] font-black text-[#D95B38]">第{state.day}天</span>
-          <span className="text-[10px] font-bold text-[#8B5E3C] bg-[#F5E3C3] px-1.5 rounded-full">
+        <div className="flex items-center gap-1 bg-[#FFF9EE] border-2 border-[#5A3B28] rounded-full px-2 py-0.5 shadow-[0_2px_0_#5A3B28] shrink-0">
+          <span className="text-[11px] font-black text-[#D95B38] whitespace-nowrap">第{state.day}天</span>
+          <span className="text-[10px] font-bold text-[#8B5E3C] bg-[#F5E3C3] px-1.5 rounded-full whitespace-nowrap">
             {state.dayOrdersCompleted}/{state.dayOrdersTarget}
           </span>
         </div>

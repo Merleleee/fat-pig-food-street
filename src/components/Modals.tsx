@@ -422,7 +422,9 @@ export const CodexModal: React.FC<CodexModalProps> = ({
                     const appIcon =
                       rec.applianceType === 'grill'
                         ? './assets/icons/app_grill.png'
-                        : './assets/icons/app_pot.png';
+                        : rec.applianceType === 'pot'
+                        ? './assets/icons/app_pot.png'
+                        : './assets/icons/app_oven.png';
                     return (
                       <div
                         key={`${rec.applianceType}_${rec.inputId}`}

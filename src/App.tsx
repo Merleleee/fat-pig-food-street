@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, Sparkles, Store, Trash2, Unlock, BookOpen, ChefHat, Flame, Gift, Plus, Refrigerator } from 'lucide-react';
+import { RefreshCw, Sparkles, Store, Trash2, Unlock, BookOpen, ChefHat, Flame, Gift, Plus, Refrigerator, TreePine } from 'lucide-react';
+import { EventView } from './components/EventView';
 import { MergeBoard } from './components/MergeBoard';
 import { CodexModal, PlaySwitchesModal } from './components/Modals';
 import { OrderBar } from './components/OrderBar';
 import { StreetView } from './components/StreetView';
 import { TopHud } from './components/TopHud';
 import {
+  EVENT_MILESTONES,
   ITEMS,
   STREET_STALLS,
   findCookRecipe,
+  getApplianceDisplayName,
   getRecipesForInput,
 } from './game/catalog';
 import {
@@ -28,13 +31,18 @@ import {
   pickWeighted,
   saveGameState,
 } from './game/engine';
+import {
+  canFulfillEventOrder,
+  findNearestEmptyEventCell,
+  generateEventOrder,
+} from './game/eventEngine';
 import { sound } from './game/sound';
-import { FloatingFeedback, GameState, PlaySettings } from './game/types';
+import { FloatingFeedback, GameState, PlaySettings, StreetId } from './game/types';
 import { APP_VERSION } from './game/version';
 
 export default function App() {
   const [state, setState] = useState<GameState>(() => loadSavedState());
-  const [activeTab, setActiveTab] = useState<'kitchen' | 'street'>('kitchen');
+  const [activeTab, setActiveTab] = useState<'kitchen' | 'street' | 'event'>('kitchen');
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
   const [showSwitches, setShowSwitches] = useState(false);
@@ -230,6 +238,18 @@ export default function App() {
           }
         }
 
+        // Also tick classic generator recharge on Event mini-board
+        let nextEventBoard = prev.xmasEvent.board;
+        for (let i = 0; i < prev.xmasEvent.board.length; i++) {
+          const ec = prev.xmasEvent.board[i];
+          if (ec.rechargeAt && t >= ec.rechargeAt && ec.itemId) {
+            const def = ITEMS[ec.itemId];
+            if (nextEventBoard === prev.xmasEvent.board) nextEventBoard = [...prev.xmasEvent.board];
+            nextEventBoard[i] = { ...ec, charges: def?.maxCharges ?? 16, rechargeAt: null };
+            changed = true;
+          }
+        }
+
         if (!changed) return prev;
         return {
           ...prev,
@@ -237,6 +257,10 @@ export default function App() {
           energy: nextEnergy,
           lastEnergyTick: nextEnergyTick,
           feverEndsAt: nextFeverEnds,
+          xmasEvent:
+            nextEventBoard === prev.xmasEvent.board
+              ? prev.xmasEvent
+              : { ...prev.xmasEvent, board: nextEventBoard },
         };
       });
     }, 250);
@@ -263,6 +287,12 @@ export default function App() {
       return Boolean(next && state.coins >= next.cost);
     }).length;
   }, [state.stallLevels, state.coins]);
+
+  const claimableEventCount = useMemo(() => {
+    return EVENT_MILESTONES.filter(
+      (m) => state.xmasEvent.points >= m.points && !state.xmasEvent.claimedMilestones.includes(m.points)
+    ).length;
+  }, [state.xmasEvent.points, state.xmasEvent.claimedMilestones]);
 
   // Helper to place a reward item onto board or fridge
   const placeBonusItem = (
@@ -301,6 +331,12 @@ export default function App() {
             c.rechargeAt ? { ...c, rechargeAt: null, charges: ITEMS[c.itemId ?? '']?.maxCharges ?? 14 } : c
           );
         }
+        const nextEventBoard =
+          patch.generatorCooldownMode === 'none'
+            ? prev.xmasEvent.board.map((c) =>
+                c.rechargeAt ? { ...c, rechargeAt: null, charges: ITEMS[c.itemId ?? '']?.maxCharges ?? 16 } : c
+              )
+            : prev.xmasEvent.board;
         if (patch.cookCooldownMode === 'instant') {
           const t = Date.now();
           nextBoard = nextBoard.map((c) =>
@@ -310,6 +346,10 @@ export default function App() {
         return {
           ...prev,
           board: nextBoard,
+          xmasEvent:
+            nextEventBoard === prev.xmasEvent.board
+              ? prev.xmasEvent
+              : { ...prev.xmasEvent, board: nextEventBoard },
           settings: nextSettings,
         };
       });
@@ -450,10 +490,10 @@ export default function App() {
           nextBoard[index] = { index, itemId: null };
           const loot: string[] =
             lv === 1
-              ? ['coin_1', 'veg_3', 'energy_1']
+              ? ['coin_1', 'boba_3', 'energy_1']
               : lv === 2
-              ? ['coin_2', 'gen_veg_1', 'app_grill_1', 'meat_3']
-              : ['coin_3', 'gen_meat_1', 'gen_cafe_1', 'app_pot_1', 'dish_sausage'];
+              ? ['coin_2', 'gen_boba_1', 'app_oven_1', 'meat_3']
+              : ['coin_3', 'gen_meat_1', 'gen_boba_1', 'app_oven_1', 'dish_berry_tart'];
           let placedCount = 0;
           for (const itemId of loot) {
             if (placeBonusItem(nextBoard, nextFridge, itemId, index)) {
@@ -1081,6 +1121,292 @@ export default function App() {
     [pushToast]
   );
 
+  const handleSelectStreet = useCallback((streetId: StreetId) => {
+    setState((prev) => ({ ...prev, activeStreetId: streetId }));
+    sound.select();
+  }, []);
+
+  const handleToggleSnowEffect = useCallback(() => {
+    setState((prev) => {
+      const nextSnow = !prev.snowEffectOnStreet;
+      sound.serveOrder();
+      pushToast(
+        nextSnow
+          ? '❄️ 圣诞肥猪姜饼屋施展魔法，美食街飘起漫天雪花！（+10 金币）'
+          : '☀️ 圣诞姜饼屋收起雪花，阳光洒满美食街~'
+      );
+      return {
+        ...prev,
+        coins: nextSnow ? prev.coins + 10 : prev.coins,
+        snowEffectOnStreet: nextSnow,
+      };
+    });
+  }, [pushToast]);
+
+  // ============== 🎄 Christmas Mini-Event Handlers ==============
+  const handleUnlockEventCell = useCallback(
+    (index: number) => {
+      setState((prev) => {
+        const cell = prev.xmasEvent.board[index];
+        if (!cell?.locked) return prev;
+        const cost = cell.unlockCost ?? 20;
+        if (prev.coins < cost) {
+          sound.error();
+          pushToast(`解锁雪花格需要 ${cost} 金币哦~`);
+          return prev;
+        }
+        const nextEvBoard = [...prev.xmasEvent.board];
+        nextEvBoard[index] = { index, itemId: null };
+        sound.coin();
+        pushToast('❄️ 活动冰封格已解锁！');
+        return {
+          ...prev,
+          coins: prev.coins - cost,
+          xmasEvent: { ...prev.xmasEvent, board: nextEvBoard },
+        };
+      });
+    },
+    [pushToast]
+  );
+
+  const handleTapEventCell = useCallback(
+    (index: number, _rect: DOMRect) => {
+      setState((prev) => {
+        const cell = prev.xmasEvent.board[index];
+        if (!cell || cell.locked || cell.cobweb || !cell.itemId) return prev;
+        const def = ITEMS[cell.itemId];
+        if (!def?.spawns) return prev;
+
+        if (prev.settings.staminaMode === 'classic' && prev.energy <= 0) {
+          sound.error();
+          pushToast('体力空啦！点顶部【+满】免费补满或打开【开关】切无限模式~');
+          return prev;
+        }
+        const t = Date.now();
+        if (prev.settings.generatorCooldownMode === 'classic' && cell.rechargeAt && cell.rechargeAt > t) {
+          sound.error();
+          pushToast('圣诞礼袋休息中，可在【开关】里关闭生成器冷却~');
+          return prev;
+        }
+
+        const emptyIdx = findNearestEmptyEventCell(prev.xmasEvent.board, index);
+        if (emptyIdx === -1) {
+          sound.error();
+          pushToast('圣诞小棋盘满啦，先把相同的姜饼或肉桂合一下吧~');
+          return prev;
+        }
+
+        const spawned = pickWeighted(def.spawns).itemId;
+        const nextEvBoard = [...prev.xmasEvent.board];
+        let nextCharges = cell.charges ?? def.maxCharges ?? 16;
+        let nextRechargeAt = cell.rechargeAt ?? null;
+        if (prev.settings.generatorCooldownMode === 'classic') {
+          nextCharges = Math.max(0, nextCharges - 1);
+          if (nextCharges <= 0) nextRechargeAt = t + (def.rechargeSec ?? 8) * 1000;
+        }
+        nextEvBoard[index] = { ...cell, charges: nextCharges, rechargeAt: nextRechargeAt };
+        nextEvBoard[emptyIdx] = {
+          index: emptyIdx,
+          itemId: spawned,
+          animType: 'spawn',
+          animKey: t + Math.random(),
+        };
+        const discovered = prev.discovered.includes(spawned)
+          ? prev.discovered
+          : [...prev.discovered, spawned];
+
+        sound.pop();
+        return {
+          ...prev,
+          energy: prev.settings.staminaMode === 'classic' ? Math.max(0, prev.energy - 1) : prev.energy,
+          discovered,
+          xmasEvent: { ...prev.xmasEvent, board: nextEvBoard },
+        };
+      });
+    },
+    [pushToast]
+  );
+
+  const handleDropEventBoard = useCallback(
+    (fromIndex: number, toIndex: number, rect: DOMRect) => {
+      const fx = rect.left + rect.width / 2;
+      const fy = rect.top + 8;
+
+      setState((prev) => {
+        const src = prev.xmasEvent.board[fromIndex];
+        const dst = prev.xmasEvent.board[toIndex];
+        if (!src?.itemId || src.locked || src.cobweb) return prev;
+        if (!dst || dst.locked) return prev;
+        const srcDef = ITEMS[src.itemId];
+        if (!srcDef) return prev;
+
+        const nextEvBoard = [...prev.xmasEvent.board];
+        const t = Date.now();
+
+        // Empty -> Move
+        if (!dst.itemId) {
+          nextEvBoard[toIndex] = { ...src, index: toIndex, animType: null };
+          nextEvBoard[fromIndex] = { index: fromIndex, itemId: null };
+          sound.select();
+          return { ...prev, xmasEvent: { ...prev.xmasEvent, board: nextEvBoard } };
+        }
+
+        // Identical non-max -> Merge-2 (also breaks frosty cobwebs!)
+        if (dst.itemId === src.itemId && srcDef.nextId) {
+          const newId = srcDef.nextId;
+          const newDef = ITEMS[newId];
+          nextEvBoard[fromIndex] = { index: fromIndex, itemId: null };
+          nextEvBoard[toIndex] = {
+            index: toIndex,
+            itemId: newId,
+            cobweb: false,
+            charges: newDef?.maxCharges,
+            animType: 'merge',
+            animKey: t,
+          };
+          const discovered = prev.discovered.includes(newId)
+            ? prev.discovered
+            : [...prev.discovered, newId];
+
+          sound.merge(newDef?.level ?? 2);
+          spawnFloater(
+            fx,
+            fy,
+            dst.cobweb ? `❄️ 破冰合成 ${newDef?.name}!` : `🎄 ${newDef?.name}`,
+            '#C9434B'
+          );
+
+          return {
+            ...prev,
+            discovered,
+            xmasEvent: {
+              ...prev.xmasEvent,
+              board: nextEvBoard,
+              totalEventMerges: prev.xmasEvent.totalEventMerges + 1,
+            },
+          };
+        }
+
+        // Non-cobweb swap
+        if (!dst.cobweb) {
+          nextEvBoard[toIndex] = { ...src, index: toIndex, animType: null };
+          nextEvBoard[fromIndex] = { ...dst, index: fromIndex, animType: null };
+          sound.select();
+          return { ...prev, xmasEvent: { ...prev.xmasEvent, board: nextEvBoard } };
+        }
+
+        sound.error();
+        return prev;
+      });
+    },
+    [spawnFloater]
+  );
+
+  const handleServeEventOrder = useCallback(
+    (orderId: string) => {
+      setState((prev) => {
+        const idx = prev.xmasEvent.orders.findIndex((o) => o.id === orderId);
+        if (idx === -1) return prev;
+        const order = prev.xmasEvent.orders[idx];
+        if (!canFulfillEventOrder(prev.xmasEvent.board, order)) {
+          sound.error();
+          return prev;
+        }
+        const nextEvBoard = [...prev.xmasEvent.board];
+        for (const req of order.requirements) {
+          let rem = req.count;
+          for (let i = 0; i < nextEvBoard.length && rem > 0; i++) {
+            const c = nextEvBoard[i];
+            if (c.itemId === req.itemId && !c.locked && !c.cobweb) {
+              nextEvBoard[i] = { index: i, itemId: null };
+              rem--;
+            }
+          }
+        }
+        const nextPoints = prev.xmasEvent.points + order.rewardPoints;
+        const nextEventBase = {
+          ...prev.xmasEvent,
+          board: nextEvBoard,
+          points: nextPoints,
+          orders: prev.xmasEvent.orders.filter((o) => o.id !== orderId),
+          totalEventOrders: prev.xmasEvent.totalEventOrders + 1,
+        };
+        const replacement = generateEventOrder(nextEventBase);
+        const nextOrders = [...prev.xmasEvent.orders];
+        nextOrders[idx] = replacement;
+
+        sound.serveOrder();
+        spawnFloater(window.innerWidth / 2, 130, `❄+${order.rewardPoints}  +${order.rewardCoins}金币!`, '#C9434B');
+
+        return {
+          ...prev,
+          coins: prev.coins + order.rewardCoins,
+          xmasEvent: {
+            ...nextEventBase,
+            orders: nextOrders,
+          },
+        };
+      });
+    },
+    [spawnFloater]
+  );
+
+  const handleRefreshEventOrder = useCallback((orderId: string) => {
+    setState((prev) => {
+      const idx = prev.xmasEvent.orders.findIndex((o) => o.id === orderId);
+      if (idx === -1) return prev;
+      const others = prev.xmasEvent.orders.filter((o) => o.id !== orderId);
+      const rep = generateEventOrder({ ...prev.xmasEvent, orders: others });
+      const nextOrders = [...prev.xmasEvent.orders];
+      nextOrders[idx] = rep;
+      sound.pop();
+      return { ...prev, xmasEvent: { ...prev.xmasEvent, orders: nextOrders } };
+    });
+  }, []);
+
+  const handleClaimEventMilestone = useCallback(
+    (points: number) => {
+      setState((prev) => {
+        const ms = EVENT_MILESTONES.find((m) => m.points === points);
+        if (!ms) return prev;
+        if (prev.xmasEvent.points < ms.points || prev.xmasEvent.claimedMilestones.includes(ms.points)) {
+          return prev;
+        }
+        const nextBoard = [...prev.board];
+        const nextFridge = [...prev.fridge];
+        const discovered = new Set(prev.discovered);
+        if (ms.rewardItemId) {
+          placeBonusItem(nextBoard, nextFridge, ms.rewardItemId, 31);
+          discovered.add(ms.rewardItemId);
+        }
+        const nextDecorations =
+          ms.unlockDecorationId && !prev.unlockedDecorations.includes(ms.unlockDecorationId)
+            ? [...prev.unlockedDecorations, ms.unlockDecorationId]
+            : prev.unlockedDecorations;
+
+        sound.upgradeStall();
+        pushToast(`🎁 已领取【${ms.title}】：${ms.desc}`);
+
+        return {
+          ...prev,
+          coins: prev.coins + (ms.rewardCoins ?? 0),
+          gems: prev.gems + (ms.rewardGems ?? 0),
+          unopenedCardPacks: prev.unopenedCardPacks + (ms.rewardCardPacks ?? 0),
+          board: nextBoard,
+          fridge: nextFridge,
+          discovered: Array.from(discovered),
+          unlockedDecorations: nextDecorations,
+          snowEffectOnStreet: ms.unlockDecorationId ? true : prev.snowEffectOnStreet,
+          xmasEvent: {
+            ...prev.xmasEvent,
+            claimedMilestones: [...prev.xmasEvent.claimedMilestones, ms.points],
+          },
+        };
+      });
+    },
+    [pushToast]
+  );
+
   const handleClaimCodexReward = useCallback((itemId: string) => {
     setState((prev) => {
       if (prev.claimedCodex.includes(itemId)) return prev;
@@ -1294,9 +1620,9 @@ export default function App() {
                         {selectedCell.cobweb
                           ? '🕸️ 被蜘蛛网封住了，拖一个相同物品合成即可破网！'
                           : selectedRecipes.length > 0
-                          ? `🔥 可拖入【${
-                              selectedRecipes[0].applianceType === 'grill' ? '铁板烤架' : '暖心炖锅'
-                            }】烹饪：${ITEMS[selectedRecipes[0].outputId]?.name}`
+                          ? `🔥 可拖入【${getApplianceDisplayName(
+                              selectedRecipes[0].applianceType
+                            )}】烹饪：${ITEMS[selectedRecipes[0].outputId]?.name}`
                           : selectedDef.desc}
                       </div>
                     </div>
@@ -1328,7 +1654,7 @@ export default function App() {
                 <div className="flex items-center gap-2 text-[11px] font-bold text-[#8A613E] w-full">
                   <img src="./assets/icons/mascot_chef.png" alt="提示" className="w-7 h-7 object-contain shrink-0" />
                   <span className="leading-tight">
-                    点左侧篮/箱出食材，相同二合，半成品拖进右侧烤架/炖锅烹饪！
+                    点左侧篮/箱/奶茶吧出食材，相同二合，拖进右侧烤架/炖锅/烤箱！
                   </span>
                 </div>
               )}
@@ -1396,54 +1722,94 @@ export default function App() {
               </div>
             </div>
           </main>
-        ) : (
+        ) : activeTab === 'street' ? (
           <StreetView
             state={state}
+            onSelectStreet={handleSelectStreet}
             onUpgradeStall={handleUpgradeStall}
             onToggleNightMode={() =>
               handleUpdateSettings({ nightModeStreet: !state.settings.nightModeStreet })
             }
+            onToggleSnowEffect={handleToggleSnowEffect}
             onPetStreetPig={handlePetStreetPig}
+            onBackToKitchen={() => setActiveTab('kitchen')}
+          />
+        ) : (
+          <EventView
+            eventState={state.xmasEvent}
+            coins={state.coins}
+            settings={state.settings}
+            now={now}
+            onTapEventCell={handleTapEventCell}
+            onDropEventBoard={handleDropEventBoard}
+            onUnlockEventCell={handleUnlockEventCell}
+            onServeEventOrder={handleServeEventOrder}
+            onRefreshEventOrder={handleRefreshEventOrder}
+            onClaimMilestone={handleClaimEventMilestone}
             onBackToKitchen={() => setActiveTab('kitchen')}
           />
         )}
 
-        {/* Bottom Navigation Bar */}
-        <nav className="grid grid-cols-4 gap-1.5 px-2.5 py-1.5 bg-gradient-to-t from-[#F4D4A0] to-[#FCE4BE] border-t-2 border-[#5A3B28] shrink-0">
+        {/* Bottom Navigation Bar (5 clean compact tabs) */}
+        <nav className="grid grid-cols-5 gap-1 px-2 py-1.5 bg-gradient-to-t from-[#F4D4A0] to-[#FCE4BE] border-t-2 border-[#5A3B28] shrink-0">
           <button
             onClick={() => setActiveTab('kitchen')}
-            className={`py-1.5 rounded-2xl border-2 border-[#5A3B28] flex items-center justify-center gap-1 text-xs font-black transition-all ${
+            className={`py-1.5 rounded-2xl border-2 border-[#5A3B28] flex flex-col items-center justify-center gap-0.5 text-[10px] font-black transition-all ${
               activeTab === 'kitchen'
                 ? 'bg-[#FF9F43] text-[#5A3B28] shadow-[0_2px_0_#5A3B28] -translate-y-0.5'
                 : 'bg-[#FFF8EC] text-[#8B623D]'
             }`}
           >
-            <ChefHat className="w-4 h-4" /> 厨房
+            <ChefHat className="w-4 h-4" />
+            <span>厨房</span>
           </button>
 
           <button
             onClick={() => setActiveTab('street')}
-            className={`relative py-1.5 rounded-2xl border-2 border-[#5A3B28] flex items-center justify-center gap-1 text-xs font-black transition-all ${
+            className={`relative py-1.5 rounded-2xl border-2 border-[#5A3B28] flex flex-col items-center justify-center gap-0.5 text-[10px] font-black transition-all ${
               activeTab === 'street'
                 ? 'bg-[#FF9F43] text-[#5A3B28] shadow-[0_2px_0_#5A3B28] -translate-y-0.5'
                 : 'bg-[#FFF8EC] text-[#8B623D]'
             }`}
           >
-            <Store className="w-4 h-4" /> 美食街
+            <Store className="w-4 h-4" />
+            <span>美食街</span>
             {upgradeableStallsCount > 0 && (
-              <span className="absolute -top-1.5 -right-1 bg-[#E54B3C] text-white text-[9px] font-black px-1.5 rounded-full border border-[#5A3B28]">
+              <span className="absolute -top-1.5 -right-0.5 bg-[#E54B3C] text-white text-[8px] font-black px-1 rounded-full border border-[#5A3B28]">
                 {upgradeableStallsCount}
               </span>
             )}
           </button>
 
           <button
-            onClick={() => setCodexTab('items')}
-            className="relative py-1.5 rounded-2xl border-2 border-[#5A3B28] bg-[#FFF8EC] text-[#5A3B28] flex items-center justify-center gap-1 text-xs font-black active:translate-y-0.5"
+            onClick={() => setActiveTab('event')}
+            className={`relative py-1.5 rounded-2xl border-2 border-[#5A3B28] flex flex-col items-center justify-center gap-0.5 text-[10px] font-black transition-all ${
+              activeTab === 'event'
+                ? 'bg-[#E2555B] text-white shadow-[0_2px_0_#5A3B28] -translate-y-0.5'
+                : 'bg-[#FFF2EE] text-[#B83B48]'
+            }`}
           >
-            <BookOpen className="w-4 h-4 text-[#C46A28]" /> 图鉴
+            <TreePine className="w-4 h-4" />
+            <span>活动</span>
+            {claimableEventCount > 0 ? (
+              <span className="absolute -top-1.5 -right-0.5 bg-[#45C486] text-white text-[8px] font-black px-1 rounded-full border border-[#5A3B28] animate-bounce">
+                {claimableEventCount}
+              </span>
+            ) : (
+              <span className="absolute -top-1.5 -right-0.5 bg-[#D94E4E] text-white text-[8px] font-black px-1 rounded-full border border-[#5A3B28]">
+                新
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setCodexTab('items')}
+            className="relative py-1.5 rounded-2xl border-2 border-[#5A3B28] bg-[#FFF8EC] text-[#5A3B28] flex flex-col items-center justify-center gap-0.5 text-[10px] font-black active:translate-y-0.5"
+          >
+            <BookOpen className="w-4 h-4 text-[#C46A28]" />
+            <span>图鉴</span>
             {unclaimedCodexCount > 0 && (
-              <span className="absolute -top-1.5 -right-1 bg-[#45C486] text-white text-[9px] font-black px-1.5 rounded-full border border-[#5A3B28]">
+              <span className="absolute -top-1.5 -right-0.5 bg-[#45C486] text-white text-[8px] font-black px-1 rounded-full border border-[#5A3B28]">
                 {unclaimedCodexCount}
               </span>
             )}
@@ -1451,11 +1817,12 @@ export default function App() {
 
           <button
             onClick={() => setCodexTab('cards')}
-            className="relative py-1.5 rounded-2xl border-2 border-[#5A3B28] bg-[#FFF8EC] text-[#5A3B28] flex items-center justify-center gap-1 text-xs font-black active:translate-y-0.5"
+            className="relative py-1.5 rounded-2xl border-2 border-[#5A3B28] bg-[#FFF8EC] text-[#5A3B28] flex flex-col items-center justify-center gap-0.5 text-[10px] font-black active:translate-y-0.5"
           >
-            <Gift className="w-4 h-4 text-[#E56B6F]" /> 明信片
+            <Gift className="w-4 h-4 text-[#E56B6F]" />
+            <span>明信片</span>
             {state.unopenedCardPacks > 0 && (
-              <span className="absolute -top-1.5 -right-1 bg-[#FF6B6B] text-white text-[9px] font-black px-1.5 rounded-full border border-[#5A3B28] animate-bounce">
+              <span className="absolute -top-1.5 -right-0.5 bg-[#FF6B6B] text-white text-[8px] font-black px-1 rounded-full border border-[#5A3B28] animate-bounce">
                 {state.unopenedCardPacks}
               </span>
             )}

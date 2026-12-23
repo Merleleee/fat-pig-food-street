@@ -168,6 +168,7 @@ export const OrderBar: React.FC<OrderBarProps> = ({
                   if (def.category === 'veg') hint = `蔬菜果篮合成 Lv.${def.level}`;
                   else if (def.category === 'meat') hint = `海陆冷鲜箱合成 Lv.${def.level}`;
                   else if (def.category === 'cafe') hint = `咖啡茶饮柜合成 Lv.${def.level}`;
+                  else if (def.category === 'boba') hint = `奶茶手摇吧合成 Lv.${def.level}`;
                   else if (def.category === 'cooked') hint = def.desc.split('！')[0];
                   else {
                     const recs = getRecipesForInput(def.id);
