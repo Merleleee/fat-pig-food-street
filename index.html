@@ -21,7 +21,36 @@
     <title>肥猪美食街 · 治愈畅玩版</title>
   </head>
   <body class="overflow-hidden select-none bg-[#F5E1C4]">
-    <div id="root"></div>
+    <div id="root">
+      <!-- Cozy inline boot splash so phone never shows a confusing blank screen -->
+      <div
+        id="boot-splash"
+        style="width:100vw;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#FFF6E5;color:#5A3B28;font-family:system-ui,-apple-system,sans-serif;text-align:center;padding:24px;box-sizing:border-box;"
+      >
+        <div style="font-size:48px;margin-bottom:10px;">🐷</div>
+        <div style="font-size:18px;font-weight:900;">肥猪美食街正在开门营业…</div>
+        <div id="boot-hint" style="font-size:12px;color:#8E6542;margin-top:8px;max-width:260px;line-height:1.5;">
+          正在摆好烤架和奶茶吧，请稍等片刻~
+        </div>
+        <button
+          id="boot-retry"
+          onclick="location.reload()"
+          style="display:none;margin-top:16px;padding:8px 20px;border-radius:999px;border:2px solid #5A3B28;background:#FFB84C;color:#5A3B28;font-weight:900;font-size:13px;"
+        >
+          🔄 重新加载
+        </button>
+      </div>
+      <script>
+        setTimeout(function () {
+          var hint = document.getElementById('boot-hint');
+          var btn = document.getElementById('boot-retry');
+          if (hint && btn) {
+            hint.textContent = '当前网络连 GitHub 有点慢，可切换一下 Wi-Fi / 5G 或点下方重试~';
+            btn.style.display = 'inline-block';
+          }
+        }, 7000);
+      </script>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

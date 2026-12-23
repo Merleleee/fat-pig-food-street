@@ -89,7 +89,13 @@ export default function App() {
           return;
         }
       }
-      const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), 5000);
+      const res = await fetch(`./version.json?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: ctrl.signal,
+      });
+      window.clearTimeout(timer);
       if (res.ok) {
         const data = (await res.json()) as { version?: string; note?: string };
         if (data.version && data.version !== APP_VERSION) {
@@ -100,7 +106,7 @@ export default function App() {
       }
       if (manual) pushToast(`当前已是最新版本 v${APP_VERSION} 啦~`);
     } catch {
-      if (manual) pushToast('当前处于离线状态，联网后会自动检测更新哦~');
+      if (manual) pushToast('当前网络连不上更新服务器，本地离线可正常畅玩~');
     }
   }, [pushToast]);
 
@@ -122,19 +128,30 @@ export default function App() {
         reg.waiting.postMessage({ type: 'SKIP_WAITING' });
         setTimeout(() => {
           if (!reloaded) window.location.reload();
-        }, 1200);
+        }, 1500);
         return;
       }
-      // Fallback: clear caches & reload cleanly (localStorage save is untouched!)
+      // Verify network is actually reachable BEFORE clearing cache so slow 5G never strands the player!
+      const ctrl = new AbortController();
+      const t = window.setTimeout(() => ctrl.abort(), 6000);
+      const probe = await fetch(`./index.html?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: ctrl.signal,
+      });
+      window.clearTimeout(t);
+      if (!probe.ok) {
+        pushToast('当前网络不稳定，先继续玩，稍后再点更新哦~');
+        return;
+      }
       if ('caches' in window) {
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));
       }
+      window.location.reload();
     } catch {
-      // ignore
+      pushToast('当前网络较慢，已保留本地版本不打断游玩，稍后再试~');
     }
-    window.location.reload();
-  }, []);
+  }, [pushToast]);
 
   useEffect(() => {
     const onSwUpdate = () => {
