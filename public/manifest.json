@@ -1,0 +1,17 @@
+{
+  "name": "肥猪美食街 · 治愈畅玩版",
+  "short_name": "肥猪美食街",
+  "description": "可自由开关体力与冷却的治愈系肥猪二合烹饪与美食街模拟经营小游戏",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF6E6",
+  "theme_color": "#F9E5C8",
+  "icons": [
+    {
+      "src": "./assets/icons/mascot_chef.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    }
+  ]
+}
