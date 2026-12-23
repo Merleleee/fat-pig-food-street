@@ -1,10 +1,12 @@
 // Offline-capable Service Worker for 肥猪美食街
-const CACHE_NAME = 'fat-pig-food-street-v2';
+const CACHE_NAME = 'fat-pig-food-street-v3';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './apple-touch-icon.png',
+  './icon-192.png',
   './assets/street_bg.jpg',
   './assets/icons/mascot_chef.png',
   './assets/icons/mascot_pink.png',

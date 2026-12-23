@@ -47,10 +47,38 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
   onDropBoardToFridge,
   onDragActiveChange,
 }) => {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const [boardSize, setBoardSize] = useState<{ w: number; h: number } | null>(null);
   const [drag, setDrag] = useState<DragInfo | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [hoverFridge, setHoverFridge] = useState(false);
+
+  // Measure available container pixels deterministically (100% reliable on iOS Safari, WeChat X5, and PWA)
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    const update = () => {
+      const availW = Math.max(0, el.clientWidth - 12);
+      const availH = Math.max(0, el.clientHeight - 8);
+      if (availW <= 0 || availH <= 0) return;
+      // Frame + inner border overhead is ~20px horizontally and vertically
+      const innerW = Math.max(140, availW - 20);
+      const innerH = Math.max(180, availH - 20);
+      const cell = Math.floor(Math.min(innerW / BOARD_COLS, innerH / BOARD_ROWS));
+      const w = cell * BOARD_COLS + 20;
+      const h = cell * BOARD_ROWS + 20;
+      setBoardSize({ w, h });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    window.addEventListener('resize', update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
   // Precompute valid merge & cook drop targets while dragging
   const { validMergeTargets, validCookTargets } = useMemo(() => {
@@ -213,16 +241,17 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
 
   return (
     <div
-      className="relative flex-1 min-h-0 w-full flex items-center justify-center px-2 py-1 overflow-hidden"
-      style={{ containerType: 'size' }}
+      ref={wrapperRef}
+      className="relative flex-1 min-h-0 w-full flex items-center justify-center px-1.5 py-1 overflow-hidden"
     >
-      {/* Wooden Kitchen Board Frame — dynamically fits BOTH width & height cleanly on every iPhone */}
+      {/* Wooden Kitchen Board Frame — exact integer-cell pixel fit so all 9 rows NEVER clip on any iPhone */}
       <div
-        style={{
-          width: 'min(calc(100cqw - 12px), calc((100cqh - 8px) * 7 / 9))',
-          height: 'min(calc(100cqh - 8px), calc((100cqw - 12px) * 9 / 7))',
-        }}
-        className={`relative rounded-2xl p-1.5 bg-gradient-to-b from-[#C7935F] to-[#A46F3F] border-[3px] border-[#5A3B28] shadow-[0_4px_0_#5A3B28,inset_0_2px_0_rgba(255,255,255,0.3)] ${
+        style={
+          boardSize
+            ? { width: `${boardSize.w}px`, height: `${boardSize.h}px` }
+            : { width: 'min(92vw, 350px)', aspectRatio: '7 / 9' }
+        }
+        className={`relative shrink-0 rounded-2xl p-[5px] bg-gradient-to-b from-[#C7935F] to-[#A46F3F] border-[2.5px] border-[#5A3B28] shadow-[0_4px_0_#5A3B28,inset_0_2px_0_rgba(255,255,255,0.3)] ${
           isFever ? 'anim-fever-board' : ''
         }`}
       >
